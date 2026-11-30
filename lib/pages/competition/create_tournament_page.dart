@@ -290,9 +290,11 @@ class _CreateTournamentPageState extends State<CreateTournamentPage> {
           foregroundColor: Colors.white,
           title: Text(_title),
         ),
-        body: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 200),
-          child: KeyedSubtree(key: ValueKey(_step), child: _body()),
+        body: SafeArea(
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 200),
+            child: KeyedSubtree(key: ValueKey(_step), child: _body()),
+          ),
         ),
       ),
     );

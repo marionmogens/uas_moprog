@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/padel_court.dart';
 import '../utils/formatters.dart';
 
-// Kartu lapangan padel, dipakai berulang di GridView halaman Home.
+// Kartu lapangan padel, dipakai berulang di daftar halaman Home.
 // Dijadikan StatelessWidget terpisah (bukan method _buildX di dalam State)
 // supaya benar-benar reusable dan tidak menggemukkan class halaman Home.
 //
@@ -14,6 +14,10 @@ import '../utils/formatters.dart';
 // Ikon hati punya InkWell SENDIRI di dalam, sengaja dipisah dari
 // InkWell luar supaya tap di ikon hati HANYA toggle favorite
 // dan tidak ikut membuka halaman detail.
+//
+// Kartu TIDAK punya tinggi tetap: tingginya mengikuti isi, jadi aman di
+// semua ukuran layar dan ukuran font. Teks dibuat satu baris (ellipsis) dan
+// harga mengecil otomatis kalau tempatnya sempit.
 class CourtCard extends StatelessWidget {
   final PadelCourt court;
   final VoidCallback onTap;
@@ -112,6 +116,7 @@ class CourtCard extends StatelessWidget {
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 14,
+                      height: 1.2,
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -127,6 +132,7 @@ class CourtCard extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 11,
+                            height: 1.2,
                             color: Colors.grey.shade600,
                           ),
                         ),
@@ -137,6 +143,7 @@ class CourtCard extends StatelessWidget {
                           formatDistance(court.distanceKm!),
                           style: TextStyle(
                             fontSize: 11,
+                            height: 1.2,
                             fontWeight: FontWeight.w600,
                             color: Colors.pink.shade400,
                           ),
@@ -146,29 +153,35 @@ class CourtCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.star,
-                              size: 14, color: Colors.orange),
-                          const SizedBox(width: 2),
-                          Text(
-                            court.reviewCount == 0 ? 'Baru' : '${court.rating}',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
+                      const Icon(Icons.star, size: 14, color: Colors.orange),
+                      const SizedBox(width: 2),
+                      Text(
+                        court.reviewCount == 0 ? 'Baru' : '${court.rating}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          height: 1.2,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      // Harga mengecil otomatis kalau kartu sempit (HP kecil,
+                      // 2 kolom) supaya tidak overflow ke samping.
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              '${formatRupiah(court.pricePerHour)}/jam',
+                              style: TextStyle(
+                                color: Colors.pink.shade300,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                                height: 1.2,
+                              ),
                             ),
                           ),
-                        ],
-                      ),
-                      Text(
-                        '${formatRupiah(court.pricePerHour)}/jam',
-                        style: TextStyle(
-                          color: Colors.pink.shade300,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
                         ),
                       ),
                     ],

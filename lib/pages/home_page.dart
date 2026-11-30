@@ -640,16 +640,48 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  // Menghitung childAspectRatio supaya tinggi sel grid pas dengan isi card.
-  // Tinggi card = tinggi gambar (lebar / 1.6, sesuai AspectRatio 16/10)
-  // + bagian teks (sekitar 92 px). Dengan begini tidak ada ruang kosong
-  // di bawah card, berapa pun lebar layarnya.
-  double _cardAspectRatio(double gridWidth, int columns) {
-    const sidePadding = 16.0 * 2; // padding kiri-kanan grid
-    const spacing = 12.0; // jarak antar kolom
-    final cellWidth = (gridWidth - sidePadding - spacing * (columns - 1)) / columns;
-    final cellHeight = cellWidth / 1.6 + 92;
-    return cellWidth / cellHeight;
+  // Satu kartu tempat lengkap dengan semua gesture-nya.
+  Widget _courtCard(PadelCourt court) {
+    return CourtCard(
+      court: court,
+      onTap: () => _openDetail(court),
+      onDoubleTap: () => _toggleFavorite(court),
+      onLongPress: () => _showQuickPreview(court),
+      onToggleFavorite: () => _toggleFavorite(court),
+    );
+  }
+
+  // Daftar kartu per baris. SENGAJA tanpa tinggi tetap: tinggi tiap baris
+  // mengikuti isi kartu, jadi tidak mungkin "bottom overflowed" di HP mana pun
+  // (layar kecil, besar, atau ukuran font sistem diperbesar). Tetap hemat
+  // memori karena ListView.builder hanya membangun baris yang terlihat.
+  Widget _buildCourtList(List<PadelCourt> courts, int columns) {
+    final rowCount = (courts.length / columns).ceil();
+    return ListView.builder(
+      padding: const EdgeInsets.all(16),
+      itemCount: rowCount,
+      itemBuilder: (context, row) {
+        final cells = <Widget>[];
+        for (var c = 0; c < columns; c++) {
+          final index = row * columns + c;
+          if (c > 0) cells.add(const SizedBox(width: 12));
+          cells.add(
+            Expanded(
+              child: index < courts.length
+                  ? _courtCard(courts[index])
+                  : const SizedBox.shrink(),
+            ),
+          );
+        }
+        return Padding(
+          padding: EdgeInsets.only(bottom: row == rowCount - 1 ? 0 : 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: cells,
+          ),
+        );
+      },
+    );
   }
 
   // Grid responsif: LayoutBuilder dipakai untuk menentukan jumlah kolom
@@ -676,34 +708,16 @@ class _HomePageState extends State<HomePage> {
     }
     return LayoutBuilder(
       builder: (context, constraints) {
-        int crossAxisCount;
+        // Jumlah kolom mengikuti lebar layar yang tersedia.
+        final int columns;
         if (constraints.maxWidth >= 900) {
-          crossAxisCount = 3; // desktop/tablet lanskap
+          columns = 3; // desktop/tablet lanskap
         } else if (constraints.maxWidth >= 600) {
-          crossAxisCount = 2; // tablet
+          columns = 2; // tablet
         } else {
-          crossAxisCount = 1; // mobile
+          columns = 1; // mobile
         }
-        return GridView.builder(
-          padding: const EdgeInsets.all(16),
-          itemCount: courts.length,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: crossAxisCount,
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
-            childAspectRatio: _cardAspectRatio(constraints.maxWidth, crossAxisCount),
-          ),
-          itemBuilder: (context, index) {
-            final court = courts[index];
-            return CourtCard(
-              court: court,
-              onTap: () => _openDetail(court),
-              onDoubleTap: () => _toggleFavorite(court),
-              onLongPress: () => _showQuickPreview(court),
-              onToggleFavorite: () => _toggleFavorite(court),
-            );
-          },
-        );
+        return _buildCourtList(courts, columns);
       },
     );
   }
@@ -732,26 +746,11 @@ class _HomePageState extends State<HomePage> {
               ? _buildEmptyFavorites()
               : LayoutBuilder(
             builder: (context, constraints) {
-              return GridView.builder(
-                padding: const EdgeInsets.all(16),
-                itemCount: favorites.length,
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  crossAxisSpacing: 12,
-                  mainAxisSpacing: 12,
-                  childAspectRatio: _cardAspectRatio(constraints.maxWidth, 2),
-                ),
-                itemBuilder: (context, index) {
-                  final court = favorites[index];
-                  return CourtCard(
-                    court: court,
-                    onTap: () => _openDetail(court),
-                    onDoubleTap: () => _toggleFavorite(court),
-                    onLongPress: () => _showQuickPreview(court),
-                    onToggleFavorite: () => _toggleFavorite(court),
-                  );
-                },
-              );
+              // HP kecil (< 360) 1 kolom, HP biasa 2 kolom, tablet 3 kolom.
+              final int columns = constraints.maxWidth >= 900
+                  ? 3
+                  : (constraints.maxWidth >= 360 ? 2 : 1);
+              return _buildCourtList(favorites, columns);
             },
           ),
         ),
