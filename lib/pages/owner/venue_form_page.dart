@@ -1,7 +1,10 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../data/booking_options.dart';
 import '../../models/padel_court.dart';
 import '../../services/api_exception.dart';
+import '../../services/image_upload_service.dart';
 import '../../services/location_service.dart';
 import '../../services/venue_service.dart';
 import '../../utils/ui_helpers.dart';
@@ -29,7 +32,6 @@ class _VenueFormPageState extends State<VenueFormPage> {
   late final TextEditingController _whatsapp;
   late final TextEditingController _price;
   late final TextEditingController _description;
-  late final TextEditingController _imageUrl;
   late final TextEditingController _lat;
   late final TextEditingController _lng;
 
@@ -40,6 +42,12 @@ class _VenueFormPageState extends State<VenueFormPage> {
   late int _closeHour;
   late Set<String> _facilities;
   late Set<int> _classStarts;
+
+  // Foto (opsional). Foto baru baru diunggah saat tombol simpan ditekan.
+  Uint8List? _pickedBytes;
+  String _pickedName = '';
+  late String _currentUrl; // foto yang sudah tersimpan di database
+  bool _removeImage = false;
 
   bool _saving = false;
   bool _locating = false;
@@ -58,7 +66,7 @@ class _VenueFormPageState extends State<VenueFormPage> {
     _whatsapp = TextEditingController(text: v?.whatsapp ?? '');
     _price = TextEditingController(text: v == null ? '' : '${v.pricePerHour}');
     _description = TextEditingController(text: v?.description ?? '');
-    _imageUrl = TextEditingController(text: v?.imageUrl ?? '');
+    _currentUrl = v?.imageUrl ?? '';
     _lat = TextEditingController(text: v?.latitude?.toString() ?? '');
     _lng = TextEditingController(text: v?.longitude?.toString() ?? '');
     _category = v?.category ?? 'Lapangan';
@@ -74,7 +82,7 @@ class _VenueFormPageState extends State<VenueFormPage> {
   void dispose() {
     for (final c in [
       _name, _city, _address, _mapsUrl, _whatsapp, _price, _description,
-      _imageUrl, _lat, _lng,
+      _lat, _lng,
     ]) {
       c.dispose();
     }
@@ -135,26 +143,183 @@ class _VenueFormPageState extends State<VenueFormPage> {
       'close_hour': _closeHour,
       'facilities': _facilities.toList(),
       'description': _description.text.trim(),
-      'image_url': _imageUrl.text.trim(),
       'class_start_slots': _isClass ? (_classStarts.toList()..sort()) : <int>[],
       'latitude': _parseCoord(_lat),
       'longitude': _parseCoord(_lng),
     };
 
     setState(() => _saving = true);
+    String? uploadedPath; // foto baru yang sudah masuk Storage
     try {
+      final oldPath = widget.existing?.imagePath ?? '';
+      var imageUrl = _currentUrl;
+      var imagePath = oldPath;
+
+      if (_pickedBytes != null) {
+        // Unggah dulu; kalau gagal, data tempat tidak disimpan.
+        final up = await ImageUploadService.instance.upload(
+          bytes: _pickedBytes!,
+          fileName: _pickedName,
+        );
+        uploadedPath = up.path;
+        imageUrl = up.url;
+        imagePath = up.path;
+      } else if (_removeImage) {
+        imageUrl = '';
+        imagePath = '';
+      }
+      data['image_url'] = imageUrl;
+      // image_path hanya dikirim kalau berubah, jadi simpan data tanpa foto
+      // tetap jalan walau skrip SQL tahap 13 belum dijalankan.
+      if (imagePath != oldPath) data['image_path'] = imagePath;
+
       if (_isEdit) {
         await VenueService.instance.update(widget.existing!.id, data);
       } else {
         await VenueService.instance.create(data);
       }
+
+      // Foto lama yang sudah tidak dipakai dibersihkan dari Storage.
+      if (oldPath.isNotEmpty && oldPath != imagePath) {
+        await ImageUploadService.instance.delete(oldPath);
+      }
       if (!mounted) return;
       Navigator.pop(context, true);
     } on ApiException catch (e) {
+      // Foto baru sudah terunggah tapi data gagal disimpan -> hapus agar
+      // tidak menjadi file yatim di Storage.
+      if (uploadedPath != null) {
+        await ImageUploadService.instance.delete(uploadedPath);
+      }
       if (mounted) showMessage(context, e.message, isError: true);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  // ---------------- Foto (opsional) ----------------
+  String _fileNameOf(XFile f) {
+    final ext = ImageUploadService.extOf(f.name);
+    if (ImageUploadService.isAllowedExt(ext)) return f.name;
+    final mime = (f.mimeType ?? '').toLowerCase();
+    if (mime == 'image/png') return 'foto.png';
+    if (mime == 'image/webp') return 'foto.webp';
+    return 'foto.jpg';
+  }
+
+  Future<void> _pickImage() async {
+    try {
+      final file = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 85,
+      );
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      if (bytes.length > ImageUploadService.maxBytes) {
+        if (mounted) {
+          showMessage(context, 'Ukuran foto terlalu besar (maksimal 5 MB).',
+              isError: true);
+        }
+        return;
+      }
+      if (!mounted) return;
+      setState(() {
+        _pickedBytes = bytes;
+        _pickedName = _fileNameOf(file);
+        _removeImage = false;
+      });
+    } catch (_) {
+      if (mounted) {
+        showMessage(context,
+            'Tidak bisa membuka galeri. Periksa izin akses foto.',
+            isError: true);
+      }
+    }
+  }
+
+  void _clearImage() {
+    setState(() {
+      _pickedBytes = null;
+      _pickedName = '';
+      _removeImage = _currentUrl.isNotEmpty;
+    });
+  }
+
+  Widget _imagePlaceholder() => Container(
+    color: Colors.grey.shade200,
+    alignment: Alignment.center,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.image_outlined, size: 40, color: Colors.grey.shade500),
+        const SizedBox(height: 6),
+        Text('Belum ada foto',
+            style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+      ],
+    ),
+  );
+
+  Widget _buildImagePicker() {
+    final hasNew = _pickedBytes != null;
+    final hasOld = !_removeImage && _currentUrl.isNotEmpty;
+    final hasImage = hasNew || hasOld;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          height: 180,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: Colors.grey.shade300),
+          ),
+          child: hasNew
+              ? Image.memory(_pickedBytes!, fit: BoxFit.cover)
+              : hasOld
+              ? Image.network(
+            _currentUrl,
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => _imagePlaceholder(),
+          )
+              : _imagePlaceholder(),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _saving ? null : _pickImage,
+                icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
+                label: Text(hasImage ? 'Ganti foto' : 'Pilih foto dari galeri'),
+              ),
+            ),
+            if (hasImage) ...[
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: _saving ? null : _clearImage,
+                icon: const Icon(Icons.delete_outline, size: 18),
+                label: const Text('Hapus'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.red.shade400,
+                ),
+              ),
+            ],
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(
+            'Opsional. JPG, PNG, atau WebP, maksimal 5 MB. Tanpa foto, '
+                'tempat tampil dengan ikon bawaan.',
+            style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600),
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _section(String text) => Padding(
@@ -442,19 +607,8 @@ class _VenueFormPageState extends State<VenueFormPage> {
                             borderRadius: BorderRadius.circular(12)),
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    AppTextField(
-                      controller: _imageUrl,
-                      label: 'Link foto (URL gambar)',
-                      icon: Icons.image_outlined,
-                      keyboardType: TextInputType.url,
-                      validator: (v) {
-                        final t = (v ?? '').trim();
-                        if (t.isEmpty) return 'Link foto wajib diisi';
-                        if (!t.startsWith('http')) return 'Harus diawali http:// atau https://';
-                        return null;
-                      },
-                    ),
+                    _section('Foto (opsional)'),
+                    _buildImagePicker(),
                     const SizedBox(height: 24),
                     PrimaryButton(
                       label: _isEdit ? 'Simpan Perubahan' : 'Kirim Pengajuan',

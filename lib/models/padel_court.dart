@@ -13,6 +13,8 @@ class PadelCourt {
   final String location; // "alamat, kota" (untuk ditampilkan)
   final String category; // 'Lapangan' | 'Kelas'
   final String imageUrl;
+  // Lokasi file di Supabase Storage. Kosong untuk tempat tanpa foto atau foto lama berupa link.
+  final String imagePath;
   final int pricePerHour;
   final double rating;
   final int reviewCount;
@@ -59,6 +61,7 @@ class PadelCourt {
     required this.isAvailable,
     required this.description,
     required this.facilities,
+    this.imagePath = '',
     this.rating = 0,
     this.reviewCount = 0,
     this.openHours = '',
@@ -119,6 +122,7 @@ class PadelCourt {
       location: address.isEmpty ? city : '$address, $city',
       category: category,
       imageUrl: (json['image_url'] ?? '') as String,
+      imagePath: (json['image_path'] ?? '') as String,
       pricePerHour: (json['price_per_hour'] as num?)?.toInt() ?? 0,
       isIndoor: (json['is_indoor'] ?? true) as bool,
       rating: (json['rating_avg'] as num?)?.toDouble() ?? 0,
