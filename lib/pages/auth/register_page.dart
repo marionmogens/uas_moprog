@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import '../../models/app_user.dart';
 import '../../services/api_exception.dart';
@@ -8,6 +9,7 @@ import '../../widgets/app_text_field.dart';
 import '../../widgets/auth_header.dart';
 import '../../widgets/primary_button.dart';
 import '../role_router.dart';
+import 'terms_page.dart';
 import 'verify_email_page.dart';
 
 class RegisterPage extends StatefulWidget {
@@ -30,14 +32,34 @@ class _RegisterPageState extends State<RegisterPage> {
   bool _obscurePassword = true;
   bool _loading = false;
 
+  // Pesan "email sudah terdaftar" dari server, ditampilkan di bawah kolom email
+  // selama isi kolom masih sama dengan email yang ditolak.
+  String? _emailError;
+  String _emailErrorFor = '';
+
+  // Tautan "Syarat & Ketentuan" di samping kotak persetujuan.
+  late final TapGestureRecognizer _termsTap = TapGestureRecognizer()
+    ..onTap = _openTerms;
+
   @override
   void dispose() {
+    _termsTap.dispose();
     _nameController.dispose();
     _phoneController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     _confirmController.dispose();
     super.dispose();
+  }
+
+  // Buka isi Syarat & Ketentuan. Kalau pengguna menekan "Saya Mengerti &
+  // Setuju", kotak persetujuan otomatis tercentang.
+  Future<void> _openTerms() async {
+    final accepted = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => const TermsPage(showAccept: true)),
+    );
+    if (accepted == true && mounted) setState(() => _agree = true);
   }
 
   Future<void> _submit() async {
@@ -74,7 +96,15 @@ class _RegisterPageState extends State<RegisterPage> {
         );
       }
     } on ApiException catch (e) {
-      if (mounted) showMessage(context, e.message, isError: true);
+      if (!mounted) return;
+      if (e.code == ApiException.emailAlreadyRegistered) {
+        setState(() {
+          _emailError = 'Email sudah terdaftar';
+          _emailErrorFor = _emailController.text.trim();
+        });
+        _formKey.currentState!.validate();
+      }
+      showMessage(context, e.message, isError: true);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -129,7 +159,15 @@ class _RegisterPageState extends State<RegisterPage> {
                       icon: Icons.email_outlined,
                       keyboardType: TextInputType.emailAddress,
                       textInputAction: TextInputAction.next,
-                      validator: Validators.email,
+                      // Pesan error hilang sendiri begitu email diketik ulang.
+                      autovalidateMode: AutovalidateMode.onUserInteraction,
+                      validator: (v) {
+                        if (_emailError != null &&
+                            (v ?? '').trim() == _emailErrorFor) {
+                          return _emailError;
+                        }
+                        return Validators.email(v);
+                      },
                     ),
                     const SizedBox(height: 14),
                     AppTextField(
@@ -161,16 +199,51 @@ class _RegisterPageState extends State<RegisterPage> {
                           : 'Kata sandi tidak sama',
                     ),
                     const SizedBox(height: 8),
-                    CheckboxListTile(
-                      value: _agree,
-                      onChanged: (value) =>
-                          setState(() => _agree = value ?? false),
-                      activeColor: Colors.pink.shade300,
-                      controlAffinity: ListTileControlAffinity.leading,
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text(
-                        'Saya setuju dengan syarat & ketentuan',
-                        style: TextStyle(fontSize: 13),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Checkbox(
+                          value: _agree,
+                          onChanged: (value) =>
+                              setState(() => _agree = value ?? false),
+                          activeColor: Colors.pink.shade300,
+                        ),
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: GestureDetector(
+                              onTap: () => setState(() => _agree = !_agree),
+                              child: Text.rich(
+                                TextSpan(
+                                  style: TextStyle(
+                                      fontSize: 13,
+                                      color: Colors.grey.shade800),
+                                  children: [
+                                    const TextSpan(text: 'Saya setuju dengan '),
+                                    TextSpan(
+                                      text: 'Syarat & Ketentuan',
+                                      recognizer: _termsTap,
+                                      style: TextStyle(
+                                        color: Colors.pink.shade400,
+                                        fontWeight: FontWeight.w600,
+                                        decoration: TextDecoration.underline,
+                                      ),
+                                    ),
+                                    const TextSpan(text: ' PadelBook'),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 14),
+                      child: Text(
+                        'Ketuk tautan di atas untuk membaca isinya.',
+                        style: TextStyle(
+                            fontSize: 11.5, color: Colors.grey.shade500),
                       ),
                     ),
                     const SizedBox(height: 12),

@@ -7,6 +7,7 @@ import '../utils/validators.dart';
 import '../widgets/app_text_field.dart';
 import '../widgets/primary_button.dart';
 import 'auth/login_page.dart';
+import 'change_password_page.dart';
 import 'help_page.dart';
 import 'owner/my_venues_page.dart';
 
@@ -111,8 +112,47 @@ class _AccountPageState extends State<AccountPage> {
   }
 
   Widget _buildMenu(AppUser user) {
-    // Admin tidak memakai panduan maupun menu pemilik: hanya info akun.
-    if (widget.isAdminView) return const SizedBox.shrink();
+    final tiles = <Widget>[
+      // Admin tidak memakai panduan maupun menu pemilik.
+      if (!widget.isAdminView) ...[
+        _menuTile(
+          icon: Icons.storefront_outlined,
+          title: user.isOwner ? 'Kelola Lapangan' : 'Daftarkan Lapanganmu',
+          subtitle: user.isOwner
+              ? 'Atur pesanan, lihat ulasan & rating lapangan/kelasmu'
+              : 'Punya lapangan padel? Ajukan agar bisa disewa',
+          onTap: () async {
+            await Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const MyVenuesPage()));
+            if (mounted) setState(() {});
+          },
+        ),
+        _menuTile(
+          icon: Icons.help_outline,
+          title: 'Pusat Bantuan',
+          subtitle: 'Panduan penggunaan, FAQ, dan unduh PDF',
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) =>
+                  HelpPage(role: user.isOwner ? 'pemilik' : 'pelanggan'),
+            ),
+          ),
+        ),
+      ],
+      _menuTile(
+        icon: Icons.lock_outline,
+        title: 'Ubah Kata Sandi',
+        subtitle: 'Ganti kata sandi akunmu',
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => ChangePasswordPage(accent: _accent),
+          ),
+        ),
+      ),
+    ];
+
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -121,33 +161,10 @@ class _AccountPageState extends State<AccountPage> {
       ),
       child: Column(
         children: [
-          if (!widget.isAdminView) ...[
-            _menuTile(
-              icon: Icons.storefront_outlined,
-              title: user.isOwner ? 'Kelola Lapangan' : 'Daftarkan Lapanganmu',
-              subtitle: user.isOwner
-                  ? 'Atur pesanan, lihat ulasan & rating lapangan/kelasmu'
-                  : 'Punya lapangan padel? Ajukan agar bisa disewa',
-              onTap: () async {
-                await Navigator.push(context,
-                    MaterialPageRoute(builder: (_) => const MyVenuesPage()));
-                if (mounted) setState(() {});
-              },
-            ),
-            const Divider(height: 1),
+          for (var i = 0; i < tiles.length; i++) ...[
+            if (i > 0) const Divider(height: 1),
+            tiles[i],
           ],
-          _menuTile(
-            icon: Icons.help_outline,
-            title: 'Pusat Bantuan',
-            subtitle: 'Panduan penggunaan, FAQ, dan unduh PDF',
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) =>
-                    HelpPage(role: user.isOwner ? 'pemilik' : 'pelanggan'),
-              ),
-            ),
-          ),
         ],
       ),
     );

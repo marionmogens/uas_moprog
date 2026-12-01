@@ -76,6 +76,8 @@ class _VenueFormPageState extends State<VenueFormPage> {
     _closeHour = v?.closeHour ?? 22;
     _facilities = {...?v?.facilities};
     _classStarts = {...?v?.classStartSlots};
+    // Sesi lama yang di luar jam buka-tutup dibuang supaya form tetap konsisten.
+    _pruneClassStarts();
   }
 
   @override
@@ -120,13 +122,19 @@ class _VenueFormPageState extends State<VenueFormPage> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
-    if (_isClass && _classStarts.isEmpty) {
-      showMessage(context, 'Pilih minimal satu jam mulai sesi kelas', isError: true);
-      return;
-    }
     if (_closeHour <= _openHour) {
       showMessage(context, 'Jam tutup harus setelah jam buka', isError: true);
       return;
+    }
+    if (_isClass) {
+      _pruneClassStarts();
+      if (_classStarts.isEmpty) {
+        showMessage(
+            context,
+            'Pilih minimal satu jam mulai sesi kelas yang ada di dalam jam buka-tutup',
+            isError: true);
+        return;
+      }
     }
 
     final data = <String, dynamic>{
@@ -358,6 +366,21 @@ class _VenueFormPageState extends State<VenueFormPage> {
     return '${h(start)} - ${h(start + 2)}';
   }
 
+  // Sesi kelas berdurasi 2 jam dan mulai di slot [start]. Sesi hanya boleh
+  // dipilih kalau seluruhnya ada di dalam jam buka-tutup.
+  // Contoh buka 10.00, tutup 20.00 -> sesi 08:00-10:00 dan 09:00-11:00 nonaktif.
+  bool _sessionAllowed(int start) =>
+      start >= _openHour - PadelCourt.firstSlotHour &&
+          start + 2 <= _closeHour - PadelCourt.firstSlotHour;
+
+  // Buang pilihan sesi yang jadi di luar jam buka-tutup (dipanggil saat jam
+  // buka/tutup diubah).
+  void _pruneClassStarts() =>
+      _classStarts.removeWhere((s) => !_sessionAllowed(s));
+
+  bool get _hasAnyAllowedSession =>
+      _closeHour - _openHour >= 2;
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -505,12 +528,18 @@ class _VenueFormPageState extends State<VenueFormPage> {
                       children: [
                         Expanded(
                           child: _hourPicker('Jam buka', _openHour, 6, 22,
-                                  (v) => setState(() => _openHour = v)),
+                                  (v) => setState(() {
+                                _openHour = v;
+                                _pruneClassStarts();
+                              })),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: _hourPicker('Jam tutup', _closeHour, 7, 23,
-                                  (v) => setState(() => _closeHour = v)),
+                                  (v) => setState(() {
+                                _closeHour = v;
+                                _pruneClassStarts();
+                              })),
                         ),
                       ],
                     ),
@@ -553,15 +582,42 @@ class _VenueFormPageState extends State<VenueFormPage> {
                         children: [
                           for (var i = 0; i <= timeSlots.length - 2 && i <= 15; i++)
                             FilterChip(
-                              label: Text(_sessionLabel(i),
-                                  style: const TextStyle(fontSize: 11.5)),
+                              label: Text(
+                                _sessionLabel(i),
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: _sessionAllowed(i)
+                                      ? null
+                                      : Colors.grey.shade400,
+                                ),
+                              ),
                               selected: _classStarts.contains(i),
                               selectedColor: Colors.pink.shade100,
-                              onSelected: (on) => setState(() {
-                                on ? _classStarts.add(i) : _classStarts.remove(i);
-                              }),
+                              disabledColor: Colors.grey.shade200,
+                              // null = chip nonaktif (di luar jam buka-tutup).
+                              onSelected: _sessionAllowed(i)
+                                  ? (on) => setState(() {
+                                on
+                                    ? _classStarts.add(i)
+                                    : _classStarts.remove(i);
+                              })
+                                  : null,
                             ),
                         ],
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          _hasAnyAllowedSession
+                              ? 'Sesi di luar jam buka-tutup (${_openHour.toString().padLeft(2, '0')}.00 - ${_closeHour.toString().padLeft(2, '0')}.00) dinonaktifkan.'
+                              : 'Jam buka-tutup kurang dari 2 jam, belum ada sesi yang bisa dipilih.',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: _hasAnyAllowedSession
+                                ? Colors.grey.shade600
+                                : Colors.red.shade400,
+                          ),
+                        ),
                       ),
                     ],
                     _section('Detail'),

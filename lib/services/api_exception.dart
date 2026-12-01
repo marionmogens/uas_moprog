@@ -5,6 +5,10 @@
 // untuk mengambil tindakan khusus tanpa membaca teks pesan.
 class ApiException implements Exception {
   static const String emailNotConfirmed = 'email_not_confirmed';
+  // Daftar memakai email yang sudah terdaftar.
+  static const String emailAlreadyRegistered = 'email_already_registered';
+  // Ubah kata sandi: kata sandi lama yang dimasukkan salah.
+  static const String wrongOldPassword = 'wrong_old_password';
 
   final String message;
   final int? statusCode;

@@ -13,6 +13,9 @@ class AppTextField extends StatelessWidget {
   final Widget? suffix;
   final bool enabled;
   final ValueChanged<String>? onFieldSubmitted;
+  // null = ikut pengaturan Form. Dipakai untuk kolom yang pesan errornya
+  // harus hilang begitu pengguna mengetik ulang.
+  final AutovalidateMode? autovalidateMode;
 
   const AppTextField({
     super.key,
@@ -26,6 +29,7 @@ class AppTextField extends StatelessWidget {
     this.suffix,
     this.enabled = true,
     this.onFieldSubmitted,
+    this.autovalidateMode,
   });
 
   OutlineInputBorder _border(Color color, {double width = 1}) {
@@ -44,6 +48,7 @@ class AppTextField extends StatelessWidget {
       textInputAction: textInputAction,
       enabled: enabled,
       validator: validator,
+      autovalidateMode: autovalidateMode,
       onFieldSubmitted: onFieldSubmitted,
       decoration: InputDecoration(
         labelText: label,

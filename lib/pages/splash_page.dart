@@ -5,7 +5,8 @@ import 'role_router.dart';
 
 // Halaman pertama saat aplikasi dibuka: cek apakah masih ada sesi login
 // tersimpan (SharedPreferences). Kalau ada -> langsung ke beranda sesuai
-// peran; kalau tidak -> halaman Login.
+// peran; kalau tidak -> halaman Login. Sesi hanya hilang saat user menekan
+// Keluar (atau kalau server menolak sesinya).
 class SplashPage extends StatefulWidget {
   const SplashPage({super.key});
 
@@ -21,8 +22,15 @@ class _SplashPageState extends State<SplashPage> {
   }
 
   Future<void> _bootstrap() async {
-    final restored = await AuthService.instance.restoreSession();
+    var restored = false;
+    try {
+      restored = await AuthService.instance.restoreSession();
+    } catch (_) {
+      // Error tak terduga jangan sampai membuat splash macet di loading.
+      restored = false;
+    }
     if (!mounted) return;
+
     final Widget next = restored
         ? homeForUser(AuthService.instance.currentUser!)
         : const LoginPage();
