@@ -299,16 +299,29 @@ class _DetailPageState extends State<DetailPage> {
           ],
         ),
         const SizedBox(height: 6),
-        Row(
+        // Wrap (bukan Row) supaya info turun ke baris berikutnya kalau layar
+        // sempit, jadi tidak overflow di sisi kanan.
+        Wrap(
+          spacing: 12,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            const Icon(Icons.star, size: 16, color: Colors.orange),
-            const SizedBox(width: 4),
-            Text(court.reviewCount == 0 ? 'Baru' : '${court.rating}',
-                style: const TextStyle(fontWeight: FontWeight.w600)),
-            const SizedBox(width: 4),
-            Text(court.reviewCount == 0 ? '(belum ada ulasan)' : '(${court.reviewCount} ulasan)',
-                style: TextStyle(color: Colors.grey.shade600, fontSize: 12)),
-            const SizedBox(width: 4),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.star, size: 16, color: Colors.orange),
+                const SizedBox(width: 4),
+                Text(court.reviewCount == 0 ? 'Baru' : '${court.rating}',
+                    style: const TextStyle(fontWeight: FontWeight.w600)),
+                const SizedBox(width: 4),
+                Text(
+                  court.reviewCount == 0
+                      ? '(belum ada ulasan)'
+                      : '(${court.reviewCount} ulasan)',
+                  style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
+                ),
+              ],
+            ),
             Text(
               court.category == 'Kelas'
                   ? '${formatRupiah(court.pricePerHour)}/jam • Durasi 2 jam per sesi'
@@ -319,16 +332,22 @@ class _DetailPageState extends State<DetailPage> {
                 fontSize: 14,
               ),
             ),
-            const SizedBox(width: 12),
-            Icon(
-              court.isIndoor ? Icons.home_work_outlined : Icons.park_outlined,
-              size: 16,
-              color: Colors.grey.shade600,
-            ),
-            const SizedBox(width: 4),
-            Text(
-              court.isIndoor ? 'Indoor' : 'Outdoor',
-              style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  court.isIndoor
+                      ? Icons.home_work_outlined
+                      : Icons.park_outlined,
+                  size: 16,
+                  color: Colors.grey.shade600,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  court.isIndoor ? 'Indoor' : 'Outdoor',
+                  style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
+                ),
+              ],
             ),
           ],
         ),

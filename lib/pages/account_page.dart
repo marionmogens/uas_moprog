@@ -239,6 +239,7 @@ class _AccountPageState extends State<AccountPage> {
                 const SizedBox(height: 18),
                 PrimaryButton(
                   label: 'Simpan Perubahan',
+                  color: _accent, // admin = biru indigo, pelanggan/pemilik = pink
                   loading: _saving,
                   onPressed: _save,
                 ),

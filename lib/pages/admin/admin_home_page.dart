@@ -42,6 +42,8 @@ class AdminHomePage extends StatefulWidget {
 
 class _AdminHomePageState extends State<AdminHomePage> {
   int _navIndex = 0;
+  // Dinaikkan setiap judul diketuk supaya tab Pesanan & Pendapatan ikut memuat ulang.
+  int _refreshTick = 0;
   bool _loading = true;
   String? _error;
   List<PadelCourt> _venues = [];
@@ -78,6 +80,12 @@ class _AdminHomePageState extends State<AdminHomePage> {
     }
   }
 
+  // Dipicu ketukan pada tulisan "PadelBook Admin" di AppBar.
+  void _refreshAll() {
+    setState(() => _refreshTick++);
+    _load();
+  }
+
   Future<void> _decide(PadelCourt venue, String decision) async {
     final done = await runAdminDecision(context, venue, decision);
     if (done) _load();
@@ -85,8 +93,12 @@ class _AdminHomePageState extends State<AdminHomePage> {
 
   Widget _body() {
     // Tab yang memuat datanya sendiri.
-    if (_navIndex == 1) return const AdminBookingsTab();
-    if (_navIndex == 3) return const AdminRevenueTab();
+    if (_navIndex == 1) {
+      return AdminBookingsTab(key: ValueKey('bookings-$_refreshTick'));
+    }
+    if (_navIndex == 3) {
+      return AdminRevenueTab(key: ValueKey('revenue-$_refreshTick'));
+    }
     if (_navIndex == 4) return const AccountPage(isAdminView: true);
 
     // Tab Tempat (0) dan Ulasan (2) memakai data yang dimuat di sini.
@@ -123,6 +135,50 @@ class _AdminHomePageState extends State<AdminHomePage> {
     );
   }
 
+  // Logo + tulisan "PadelBook Admin" di kiri atas. Diketuk = muat ulang
+  // (sama seperti tampilan akun pelanggan, tanpa tombol refresh terpisah).
+  // Saat memuat, logo diganti spinner kecil sebagai penanda.
+  Widget _buildBrandRefresh() {
+    return Tooltip(
+      message: 'Ketuk untuk muat ulang',
+      child: InkWell(
+        onTap: _loading ? null : _refreshAll,
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: 22,
+                height: 22,
+                child: _loading
+                    ? const Padding(
+                  padding: EdgeInsets.all(2),
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+                    : const Icon(Icons.admin_panel_settings_outlined,
+                    color: Colors.white, size: 22),
+              ),
+              const SizedBox(width: 8),
+              const Text(
+                'PadelBook Admin',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 18,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -131,22 +187,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
         backgroundColor: adminColor,
         automaticallyImplyLeading: false,
         titleSpacing: 16,
-        title: const Row(
-          children: [
-            Icon(Icons.admin_panel_settings_outlined, color: Colors.white, size: 22),
-            SizedBox(width: 8),
-            Text('PadelBook Admin',
-                style: TextStyle(
-                    color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18)),
-          ],
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Muat ulang',
-            icon: const Icon(Icons.refresh, color: Colors.white),
-            onPressed: _loading ? null : _load,
-          ),
-        ],
+        title: _buildBrandRefresh(),
       ),
       body: SafeArea(child: _body()),
       bottomNavigationBar: SafeArea(

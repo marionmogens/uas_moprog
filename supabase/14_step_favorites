@@ -1,0 +1,55 @@
+-- =====================================================================
+-- Tahap 14: favorit disimpan di Supabase supaya ikut akun dan muncul di
+-- perangkat lain (sebelumnya hanya di SharedPreferences).
+-- Jalankan SEKALI di Supabase > SQL Editor.
+-- Prasyarat: skrip 03 (tabel venues) sudah dijalankan.
+-- =====================================================================
+
+create table if not exists public.favorites (
+  user_id    uuid not null default auth.uid()
+             references auth.users (id) on delete cascade,
+  venue_id   uuid not null
+             references public.venues (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (user_id, venue_id)
+);
+
+-- Untuk menghitung berapa pengguna yang memfavoritkan sebuah tempat.
+create index if not exists favorites_venue_idx on public.favorites (venue_id);
+
+-- ---------- Keamanan: tiap akun hanya mengakses favoritnya sendiri ----------
+alter table public.favorites enable row level security;
+
+revoke all on public.favorites from anon, authenticated;
+grant select, insert, delete on public.favorites to authenticated;
+
+drop policy if exists "favorit: baca milik sendiri" on public.favorites;
+create policy "favorit: baca milik sendiri"
+  on public.favorites for select to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "favorit: tambah milik sendiri" on public.favorites;
+create policy "favorit: tambah milik sendiri"
+  on public.favorites for insert to authenticated
+  with check (auth.uid() = user_id);
+
+drop policy if exists "favorit: hapus milik sendiri" on public.favorites;
+create policy "favorit: hapus milik sendiri"
+  on public.favorites for delete to authenticated
+  using (auth.uid() = user_id);
+
+-- =====================================================================
+-- CONTOH QUERY (jalankan di SQL Editor sebagai admin / service role)
+-- =====================================================================
+-- Favorit tiap pengguna:
+--   select p.full_name, p.email, v.name as tempat, f.created_at
+--   from public.favorites f
+--   join public.profiles p on p.id = f.user_id
+--   join public.venues   v on v.id = f.venue_id
+--   order by f.created_at desc;
+--
+-- Tempat paling banyak difavoritkan:
+--   select v.name, count(*) as jumlah_favorit
+--   from public.favorites f
+--   join public.venues v on v.id = f.venue_id
+--   group by v.name order by jumlah_favorit desc;

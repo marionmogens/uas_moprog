@@ -1,30 +1,35 @@
 import 'package:flutter/material.dart';
 
-// Tombol utama pink selebar layar, dengan keadaan "loading":
+// Tombol utama selebar layar (pink bawaan, bisa diganti lewat [color]), dengan keadaan "loading":
 // saat loading = true tombol nonaktif dan menampilkan indikator putar,
 // sehingga user tidak bisa menekan dua kali saat menunggu server.
 class PrimaryButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
   final bool loading;
+  // Warna tombol. null = pink bawaan aplikasi.
+  final Color? color;
 
   const PrimaryButton({
     super.key,
     required this.label,
     required this.onPressed,
     this.loading = false,
+    this.color,
   });
 
   @override
   Widget build(BuildContext context) {
+    final custom = color;
     return SizedBox(
       width: double.infinity,
       child: ElevatedButton(
         onPressed: loading ? null : onPressed,
         style: ElevatedButton.styleFrom(
-          backgroundColor: Colors.pink.shade300,
+          backgroundColor: custom ?? Colors.pink.shade300,
           foregroundColor: Colors.white,
-          disabledBackgroundColor: Colors.pink.shade100,
+          disabledBackgroundColor:
+          custom?.withOpacity(0.45) ?? Colors.pink.shade100,
           disabledForegroundColor: Colors.white,
           padding: const EdgeInsets.symmetric(vertical: 14),
           shape: RoundedRectangleBorder(
