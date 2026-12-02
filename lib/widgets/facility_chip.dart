@@ -31,27 +31,37 @@ IconData facilityIcon(String facility) {
 class FacilityChip extends StatelessWidget {
   final String label;
 
-  const FacilityChip({super.key, required this.label});
+  // Warna aksen chip. null = pink bawaan aplikasi (pelanggan & pemilik).
+  // Panel Admin mengisinya dengan adminColor (biru tua).
+  final Color? color;
+
+  const FacilityChip({super.key, required this.label, this.color});
 
   @override
   Widget build(BuildContext context) {
+    final accent = color;
+    final Color bg = accent == null ? Colors.pink.shade50 : accent.withOpacity(0.10);
+    final Color border =
+    accent == null ? Colors.pink.shade100 : accent.withOpacity(0.35);
+    final Color fg = accent ?? Colors.pink.shade300;
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.pink.shade50,
+        color: bg,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.pink.shade100),
+        border: Border.all(color: border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(facilityIcon(label), size: 16, color: Colors.pink.shade300),
+          Icon(facilityIcon(label), size: 16, color: fg),
           const SizedBox(width: 6),
           Text(
             label,
             style: TextStyle(
               fontSize: 12,
-              color: Colors.pink.shade300,
+              color: fg,
               fontWeight: FontWeight.w600,
             ),
           ),

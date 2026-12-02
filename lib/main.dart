@@ -1,7 +1,22 @@
 import 'package:flutter/material.dart';
+import 'pages/auth/login_page.dart';
 import 'pages/splash_page.dart';
+import 'services/auth_service.dart';
+
+// Kunci navigator global: dipakai untuk membuka halaman Masuk dari luar
+// widget (mis. saat sesi login tidak bisa dipulihkan lagi).
+final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
 
 void main() {
+  AuthService.instance.onSessionExpired = () {
+    appNavigatorKey.currentState?.pushAndRemoveUntil(
+      MaterialPageRoute(
+        builder: (_) =>
+        const LoginPage(notice: 'Sesimu berakhir. Silakan masuk lagi.'),
+      ),
+          (route) => false,
+    );
+  };
   runApp(const MyApp());
 }
 
@@ -12,6 +27,7 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'PadelBook',
+      navigatorKey: appNavigatorKey,
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         primarySwatch: Colors.pink,

@@ -192,7 +192,9 @@ class _AdminVenueDetailPageState extends State<AdminVenueDetailPage> {
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
-                    children: v.facilities.map((f) => FacilityChip(label: f)).toList(),
+                    children: v.facilities
+                        .map((f) => FacilityChip(label: f, color: adminColor))
+                        .toList(),
                   ),
                 ],
                 _title('Ulasan pengguna'),

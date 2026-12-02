@@ -91,17 +91,46 @@ class _VenueFormPageState extends State<VenueFormPage> {
     super.dispose();
   }
 
+  void _setCoords(UserLocation loc) {
+    _lat.text = loc.latitude.toStringAsFixed(6);
+    _lng.text = loc.longitude.toStringAsFixed(6);
+  }
+
+  // Dua tahap supaya terasa cepat:
+  //  1) isi koordinat dari lokasi cepat (biasanya 1-3 detik),
+  //  2) di latar belakang, sempurnakan dengan GPS dan perbarui isian
+  //     kalau hasilnya lebih akurat.
   Future<void> _useMyLocation() async {
     setState(() => _locating = true);
+    UserLocation? quick;
     try {
-      final loc = await LocationService.instance.getCurrent();
-      _lat.text = loc.latitude.toStringAsFixed(6);
-      _lng.text = loc.longitude.toStringAsFixed(6);
+      quick = await LocationService.instance.getCurrent();
+      _setCoords(quick);
     } on LocationException catch (e) {
       if (mounted) showMessage(context, e.message, isError: true);
     } finally {
       if (mounted) setState(() => _locating = false);
     }
+
+    if (quick != null && mounted) {
+      showMessage(context, 'Lokasi terisi. Menyempurnakan akurasi...');
+      _refineLocation(quick);
+    }
+  }
+
+  Future<void> _refineLocation(UserLocation quick) async {
+    final latBefore = _lat.text;
+    final lngBefore = _lng.text;
+    final better = await LocationService.instance.refine();
+    if (better == null || !mounted) return;
+    // Jangan menimpa kalau pemilik sudah mengubah isian sendiri.
+    if (_lat.text != latBefore || _lng.text != lngBefore) return;
+    final movedMeters =
+        LocationService.instance.distanceKm(quick, better.latitude, better.longitude) *
+            1000;
+    if (movedMeters < 15) return; // sudah cukup akurat
+    _setCoords(better);
+    showMessage(context, 'Akurasi lokasi diperbarui.');
   }
 
   String? _coordValidator(String? v, {required bool isLat}) {
@@ -500,7 +529,9 @@ class _VenueFormPageState extends State<VenueFormPage> {
                             height: 16,
                             child: CircularProgressIndicator(strokeWidth: 2))
                             : const Icon(Icons.my_location, size: 18),
-                        label: const Text('Pakai lokasiku sekarang'),
+                        label: Text(_locating
+                            ? 'Mencari lokasi...'
+                            : 'Pakai lokasiku sekarang'),
                       ),
                     ),
                     Padding(

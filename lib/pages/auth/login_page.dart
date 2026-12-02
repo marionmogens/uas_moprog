@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../services/api_exception.dart';
 import '../../services/auth_service.dart';
-import '../../services/credential_store.dart';
 import '../../utils/ui_helpers.dart';
 import '../../utils/validators.dart';
 import '../../widgets/app_text_field.dart';
@@ -31,44 +30,6 @@ class _LoginPageState extends State<LoginPage> {
   bool _obscurePassword = true;
   bool _loading = false;
 
-  // "Ingat saya": simpan email + kata sandi (terenkripsi) di perangkat ini
-  // supaya kolom terisi otomatis setelah Keluar.
-  bool _remember = true;
-  bool _hasSaved = false; // kolom sedang terisi dari data tersimpan
-
-  @override
-  void initState() {
-    super.initState();
-    _prefill();
-  }
-
-  // Isi email + kata sandi dari data yang tersimpan (kalau ada).
-  Future<void> _prefill() async {
-    final saved = await CredentialStore.load();
-    if (saved == null || !mounted) return;
-    // Jangan menimpa kalau pengguna sudah mulai mengetik.
-    if (_emailController.text.isNotEmpty || _passwordController.text.isNotEmpty) {
-      return;
-    }
-    setState(() {
-      _emailController.text = saved.email;
-      _passwordController.text = saved.password;
-      _hasSaved = true;
-    });
-  }
-
-  // Untuk perangkat bersama / ganti akun: hapus data tersimpan.
-  Future<void> _forgetSaved() async {
-    await CredentialStore.clear();
-    if (!mounted) return;
-    setState(() {
-      _hasSaved = false;
-      _emailController.clear();
-      _passwordController.clear();
-    });
-    showMessage(context, 'Data masuk yang tersimpan sudah dihapus.');
-  }
-
   @override
   void dispose() {
     _emailController.dispose();
@@ -87,13 +48,6 @@ class _LoginPageState extends State<LoginPage> {
         email: _emailController.text.trim(),
         password: _passwordController.text,
       );
-      // Berhasil masuk: simpan (atau hapus) data untuk pengisian otomatis.
-      if (_remember) {
-        await CredentialStore.save(
-            _emailController.text.trim(), _passwordController.text);
-      } else {
-        await CredentialStore.clear();
-      }
       if (!mounted) return;
       // Hapus semua halaman sebelumnya agar tombol Back tidak kembali ke Login.
       Navigator.pushAndRemoveUntil(
@@ -169,10 +123,6 @@ class _LoginPageState extends State<LoginPage> {
       ),
     );
     if (email != null && mounted) {
-      // Kata sandi sudah berganti, jadi data tersimpan yang lama dihapus.
-      await CredentialStore.clear();
-      if (!mounted) return;
-      setState(() => _hasSaved = false);
       _emailController.text = email;
       _passwordController.clear();
       showMessage(context, 'Kata sandi berhasil diubah. Silakan masuk.');
@@ -273,63 +223,13 @@ class _LoginPageState extends State<LoginPage> {
                                 () => _obscurePassword = !_obscurePassword),
                       ),
                     ),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(8),
-                            onTap: () =>
-                                setState(() => _remember = !_remember),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Checkbox(
-                                  value: _remember,
-                                  onChanged: (v) =>
-                                      setState(() => _remember = v ?? false),
-                                  activeColor: Colors.pink.shade300,
-                                  visualDensity: VisualDensity.compact,
-                                ),
-                                const Flexible(
-                                  child: Text('Ingat saya',
-                                      style: TextStyle(fontSize: 13)),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: _loading ? null : _openForgotPassword,
-                          child: const Text('Lupa kata sandi?'),
-                        ),
-                      ],
-                    ),
-                    if (_hasSaved)
-                      Padding(
-                        padding: const EdgeInsets.only(left: 12),
-                        child: Row(
-                          children: [
-                            Icon(Icons.lock_outline,
-                                size: 14, color: Colors.grey.shade600),
-                            const SizedBox(width: 4),
-                            Expanded(
-                              child: Text(
-                                'Terisi otomatis dari data tersimpan di HP ini.',
-                                style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: Colors.grey.shade600),
-                              ),
-                            ),
-                            TextButton(
-                              onPressed: _loading ? null : _forgetSaved,
-                              style: TextButton.styleFrom(
-                                  visualDensity: VisualDensity.compact),
-                              child: const Text('Hapus',
-                                  style: TextStyle(fontSize: 12)),
-                            ),
-                          ],
-                        ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: _loading ? null : _openForgotPassword,
+                        child: const Text('Lupa kata sandi?'),
                       ),
+                    ),
                     const SizedBox(height: 6),
                     PrimaryButton(
                       label: 'Masuk',

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../config/supabase_config.dart';
@@ -6,7 +7,6 @@ import '../models/auth_session.dart';
 import 'api_client.dart';
 import 'api_exception.dart';
 import 'session_storage.dart';
-import 'credential_store.dart';
 
 // Service akun (lapisan "Service" di pola Model-Service-UI, Pertemuan 11).
 // Semua komunikasi ke Supabase Auth + tabel `profiles` lewat package `http`.
@@ -28,6 +28,12 @@ class AuthService {
   // Mode tamu: masuk ke aplikasi tanpa akun, hanya untuk MELIHAT lapangan/kelas.
   // Tidak disimpan di HP, jadi saat aplikasi dibuka lagi kembali ke halaman Login.
   bool _guest = false;
+
+  // Dipanggil kalau sesi benar-benar tidak bisa dipulihkan lagi (token ditolak
+  // server).
+  // Diisi di main.dart untuk mengarahkan pengguna ke halaman Masuk.
+  void Function()? onSessionExpired;
+  bool _expiring = false;
 
   static const String _emailExistsMessage =
       'Email sudah terdaftar. Silakan masuk atau gunakan email lain.';
@@ -207,13 +213,10 @@ class AuthService {
     ));
     if (res.statusCode != 200) throw ApiClient.errorFrom(res);
 
-    // Kalau email ini diingat di perangkat, ikut perbarui kata sandinya.
-    await CredentialStore.updatePasswordIfSaved(email, newPassword);
-
     // Sesi sementara dari kode ini tidak dipakai untuk login: dicabut.
     try {
       await http
-          .post(Uri.parse('${SupabaseConfig.authUrl}/logout'),
+          .post(Uri.parse('${SupabaseConfig.authUrl}/logout?scope=local'),
           headers: authHeaders(token))
           .timeout(ApiClient.timeout);
     } catch (_) {}
@@ -225,7 +228,6 @@ class AuthService {
   //     -> ApiException berkode wrongOldPassword.
   //  2) Kata sandi diganti memakai token dari login ulang tadi.
   //  3) Sesi baru itu menggantikan sesi lama di perangkat ini.
-  //  4) Kalau email diingat di perangkat, kata sandi tersimpan ikut diperbarui.
   // ---------------------------------------------------------------
   Future<void> changePassword({
     required String oldPassword,
@@ -258,71 +260,110 @@ class AuthService {
 
     _session = fresh;
     await _storage.saveSession(fresh);
-    // Kalau email ini diingat di perangkat, ikut perbarui kata sandinya.
-    await CredentialStore.updatePasswordIfSaved(user.email, newPassword);
   }
 
   // ---------------------------------------------------------------
   // PULIHKAN SESI saat aplikasi dibuka (dipanggil SplashPage).
   // true = user masih login -> langsung ke beranda, tanpa Login lagi.
   //
-  // Sesi HANYA dihapus kalau server benar-benar menolaknya (token dicabut /
-  // tidak valid). Kalau gagalnya hanya sementara (offline, timeout, server
-  // sibuk, error tak terduga), user tetap dianggap login memakai profil yang
-  // tersimpan di HP; token akan diperbarui otomatis oleh getValidToken().
-  // User baru kembali ke Login kalau menekan Keluar.
+  // JALUR CEPAT: sesi + profil tersimpan di SharedPreferences, jadi aplikasi
+  // langsung masuk TANPA menunggu internet. Pembaruan token dan profil
+  // berjalan di latar belakang (_syncInBackground).
+  //
+  // Selama user tidak menekan Keluar, sesi TIDAK dihapus oleh masalah
+  // sementara (offline, timeout, server sibuk, error tak terduga). Sesi baru
+  // dibuang kalau server benar-benar menolak token-nya (dicabut/tidak valid).
   // ---------------------------------------------------------------
   Future<bool> restoreSession() async {
     final saved = await _storage.loadSession();
     if (saved == null) return false;
     _session = saved;
 
-    try {
-      if (_session!.isExpired) await _refreshSession();
-
-      try {
-        _currentUser = await _fetchProfile();
-      } on ApiException catch (e) {
-        // Token masih "berlaku" menurut jam HP tapi ditolak server (mis. jam
-        // HP meleset): minta token baru sekali, lalu coba ambil profil lagi.
-        if (e.statusCode == 401) {
-          await _refreshSession();
-          _currentUser = await _fetchProfile();
-        } else {
-          rethrow;
-        }
-      }
-
-      await _storage.saveProfile(_currentUser!);
+    final cached = await _storage.loadProfile();
+    if (cached != null) {
+      _currentUser = cached;
+      unawaited(_syncInBackground());
       return true;
-    } on ApiException catch (e) {
-      if (_isAuthRejected(e)) {
+    }
+
+    // Jalur lambat (jarang): sesi ada tetapi profil belum pernah tersimpan,
+    // jadi profil harus diambil dari server dulu. Kalau gagal karena masalah
+    // sementara, sesi tetap disimpan supaya percobaan berikutnya bisa masuk.
+    try {
+      if (_session!.isExpired && !await _tryRefresh()) {
         await _clearLocal();
         return false;
       }
-      return _restoreFromCache();
+      _currentUser = await _fetchProfile();
+      await _storage.saveProfile(_currentUser!);
+      return true;
     } catch (_) {
-      return _restoreFromCache();
+      return false;
+    }
+  }
+
+  // Latar belakang: perbarui token dan profil.
+  // - Offline / server sibuk / error lain  -> diam saja (user tetap di beranda).
+  // - Token benar-benar ditolak server     -> arahkan ke halaman Masuk.
+  Future<void> _syncInBackground() async {
+    try {
+      if (_session == null) return;
+      if (_session!.isExpired && !await _tryRefresh()) {
+        await _expireSession();
+        return;
+      }
+      try {
+        _currentUser = await _fetchProfile();
+      } on ApiException catch (e) {
+        // Hanya 401 yang berarti token ditolak. Kode lain (400, 403, 5xx)
+        // bukan alasan untuk mengeluarkan user.
+        if (e.statusCode != 401) rethrow;
+        if (!await _tryRefresh()) {
+          await _expireSession();
+          return;
+        }
+        _currentUser = await _fetchProfile();
+      }
+      await _storage.saveProfile(_currentUser!);
+    } catch (_) {
+      // Tidak kritis: pengguna tetap memakai profil yang tersimpan.
+    }
+  }
+
+  // Minta token baru. true = sesi siap dipakai. false = server menolak
+  // refresh token (sesi benar-benar mati).
+  // Masalah koneksi / server sibuk dilempar ulang sebagai ApiException,
+  // bukan dianggap sesi mati.
+  Future<bool> _tryRefresh() async {
+    try {
+      await _refreshSession();
+      return true;
+    } on ApiException catch (e) {
+      if (!_isAuthRejected(e)) rethrow;
+      return false;
     }
   }
 
   // Server menolak token/sesi (bukan masalah koneksi atau server sibuk).
+  // Dipakai untuk hasil refresh token: Supabase membalas 400/401/403.
   bool _isAuthRejected(ApiException e) {
     if (e.isNetwork) return false;
     final c = e.statusCode;
     return c == 400 || c == 401 || c == 403;
   }
 
-  // Pakai profil yang tersimpan di HP. Tanpa profil tersimpan, terpaksa
-  // kembali ke Login.
-  Future<bool> _restoreFromCache() async {
-    final cached = await _storage.loadProfile();
-    if (cached == null) {
+  // Sesi tidak bisa dipulihkan: bersihkan data sesi lalu minta aplikasi
+  // membuka halaman Masuk.
+  Future<void> _expireSession() async {
+    if (_expiring) return;
+    _expiring = true;
+    try {
       await _clearLocal();
-      return false;
+      final cb = onSessionExpired;
+      if (cb != null) cb();
+    } finally {
+      _expiring = false;
     }
-    _currentUser = cached;
-    return true;
   }
 
   // Token yang pasti masih berlaku (otomatis refresh bila perlu).
@@ -333,7 +374,15 @@ class AuthService {
       throw const ApiException('Sesi berakhir. Silakan masuk lagi.',
           statusCode: 401);
     }
-    if (session.isExpired) await _refreshSession();
+    if (session.isExpired) {
+      // Gagal karena koneksi -> ApiException dilempar ke pemanggil (sesi
+      // tetap aman). Sesi mati -> arahkan ke halaman Masuk.
+      if (!await _tryRefresh()) {
+        await _expireSession();
+        throw const ApiException('Sesi berakhir. Silakan masuk lagi.',
+            statusCode: 401);
+      }
+    }
     return _session!.accessToken;
   }
 
@@ -378,7 +427,7 @@ class AuthService {
     if (session != null) {
       try {
         await http
-            .post(Uri.parse('${SupabaseConfig.authUrl}/logout'),
+            .post(Uri.parse('${SupabaseConfig.authUrl}/logout?scope=local'),
             headers: authHeaders(session.accessToken))
             .timeout(ApiClient.timeout);
       } catch (_) {
